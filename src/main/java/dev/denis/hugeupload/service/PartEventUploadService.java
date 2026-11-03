@@ -70,7 +70,7 @@ public class PartEventUploadService {
         return events
                 // isLast() is true on the final event of each part, which makes it the natural
                 // predicate for splitting one flat event stream into one window per part.
-                .windowUntil(PartEvent::isLast)
+                .windowUntil(event -> event.isLast())
                 .concatMap(window -> handlePart(window, metadata, startedAt))
                 .next()
                 .switchIfEmpty(Mono.error(new InvalidUploadException(
@@ -110,7 +110,7 @@ public class PartEventUploadService {
             metadata.set(metadataCodec.decode(formPart.value()));
             return window.then(Mono.<UploadResult>empty());
         }
-        return DataBufferUtils.join(window.map(PartEvent::content), maxMetadataBytes)
+        return DataBufferUtils.join(window.map(event -> event.content()), maxMetadataBytes)
                 .doOnDiscard(DataBuffer.class, DataBufferUtils::release)
                 .map(PartEventUploadService::readUtf8AndRelease)
                 .map(json -> {
@@ -142,14 +142,14 @@ public class PartEventUploadService {
         }
         StorageSpec spec = new StorageSpec(UUID.randomUUID().toString(), sanitize(declared), meta.contentType());
 
-        return storage.store(window.map(PartEvent::content), spec)
+        return storage.store(window.map(event -> event.content()), spec)
                 .map(stored -> toResult(stored, spec, startedAt));
     }
 
     /** Consumes and releases an unexpected part so its buffers do not sit in a queue forever. */
     private Mono<UploadResult> drain(Flux<PartEvent> window, PartEvent first) {
         log.debug("Ignoring unexpected multipart part '{}'", first.name());
-        return window.map(PartEvent::content)
+        return window.map(event -> event.content())
                 .doOnNext(DataBufferUtils::release)
                 .then(Mono.<UploadResult>empty());
     }

@@ -219,7 +219,7 @@ logged — it never touches a path.
 
 ## Requirements
 
-JDK 21+ (built and tested on 25). No Maven install required; the wrapper fetches Maven 3.10.0, verified
+JDK 25+ (tested on Temurin 25). No Maven install required; the wrapper fetches Maven 3.10.0, verified
 against a pinned SHA-256.
 
 ## What's next

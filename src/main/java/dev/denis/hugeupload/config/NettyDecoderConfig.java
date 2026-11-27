@@ -24,8 +24,8 @@ import org.springframework.context.annotation.Configuration;
 public class NettyDecoderConfig {
 
     @Bean
-    // Reactor Netty deprecates maxChunkSize ahead of Netty 5, which drops the concept, but on
-    // Netty 4.2 (Reactor Netty 1.3) it still maps to HttpDecoderConfig#setMaxChunkSize and is the
+    // Reactor Netty deprecates maxChunkSize ahead of Netty 5, which drops the concept, but in
+    // Reactor Netty 1.x (Netty 4.2) it still maps to HttpDecoderConfig#setMaxChunkSize and is the
     // only exposed knob for the decoder chunk size. Revisit when Reactor Netty 2.0 arrives.
     @SuppressWarnings("deprecation")
     WebServerFactoryCustomizer<NettyReactiveWebServerFactory> decoderChunkSizeCustomizer(

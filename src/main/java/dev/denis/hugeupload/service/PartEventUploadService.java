@@ -10,6 +10,7 @@ import dev.denis.hugeupload.storage.StoredUpload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.codec.multipart.FilePartEvent;
 import org.springframework.http.codec.multipart.FormPartEvent;
@@ -107,7 +108,9 @@ public class PartEventUploadService {
                                             PartEvent first,
                                             AtomicReference<UploadMetadata> metadata) {
         if (first instanceof FormPartEvent formPart) {
-            metadata.set(metadataCodec.decode(formPart.value()));
+            String value = formPart.value();
+            checkMetadataSize(value);
+            metadata.set(metadataCodec.decode(value));
             return window.then(Mono.<UploadResult>empty());
         }
         return DataBufferUtils.join(window.map(event -> event.content()), maxMetadataBytes)
@@ -158,6 +161,22 @@ public class PartEventUploadService {
         long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
         log.info("Upload complete: {} bytes in {} ms", stored.size(), elapsedMillis);
         return new UploadResult(stored.key(), spec.filename(), stored.size(), stored.sha256(), elapsedMillis);
+    }
+
+    /**
+     * A plain form field arrives already decoded by Spring, so the bounded join used for the typed
+     * form never sees it. Enforce the same ceiling here, on its UTF-8 size.
+     */
+    private void checkMetadataSize(String value) {
+        if (value == null) {
+            return;
+        }
+        int bytes = value.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > maxMetadataBytes) {
+            throw new DataBufferLimitException("Part '" + METADATA_PART
+                    + "' exceeds the configured limit of " + maxMetadataBytes
+                    + " bytes (got " + bytes + " bytes)");
+        }
     }
 
     private static String readUtf8AndRelease(DataBuffer buffer) {

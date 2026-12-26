@@ -5,6 +5,7 @@ import dev.denis.hugeupload.support.AppProcess;
 import dev.denis.hugeupload.support.TestContent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.multipart.PartEvent;
@@ -13,6 +14,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
@@ -36,9 +40,29 @@ class LargeUploadMemoryIT {
     private static final String HEAP = "256m";
     private static final int CHUNK = 64 * 1024;
     private static final Duration UPLOAD_TIMEOUT = Duration.ofMinutes(10);
-    private static final List<String> JVM_ARGS = List.of(
+    private static final List<String> PROOF_JVM_ARGS = List.of(
+            "-XX:MaxDirectMemorySize=" + HEAP,
+            "-Dio.netty.leakDetection.level=advanced");
+    /** Full tracking is ~100x slower per byte, so it runs on a small upload rather than 512MB. */
+    private static final List<String> PARANOID_JVM_ARGS = List.of(
             "-XX:MaxDirectMemorySize=" + HEAP,
             "-Dio.netty.leakDetection.level=paranoid");
+
+    @TempDir
+    Path tempDirectory;
+
+    private AppProcess startApp() throws IOException {
+        return startApp(PROOF_JVM_ARGS);
+    }
+
+    /** Runs the app against per-test storage and multipart spool directories, never the shared temp dir. */
+    private AppProcess startApp(List<String> jvmArgs) throws IOException {
+        Path storageRoot = Files.createDirectories(tempDirectory.resolve("storage"));
+        Path partsDirectory = Files.createDirectories(tempDirectory.resolve("parts"));
+        return AppProcess.start(HEAP, jvmArgs, List.of(
+                "--upload.storage-root=" + storageRoot,
+                "--spring.webflux.multipart.file-storage-directory=" + partsDirectory));
+    }
 
     private static long payloadSize() {
         String configured = System.getProperty("upload.proof.size", "");
@@ -59,11 +83,11 @@ class LargeUploadMemoryIT {
 
     @Test
     @DisplayName("streams a payload larger than the heap to disk, byte for byte")
-    void streamsPayloadLargerThanTheHeap() {
+    void streamsPayloadLargerThanTheHeap() throws IOException {
         long size = payloadSize();
         String expectedDigest = TestContent.sha256Hex(size, CHUNK);
 
-        try (AppProcess app = AppProcess.start(HEAP, JVM_ARGS)) {
+        try (AppProcess app = startApp()) {
             ResponseEntity<UploadResult> response = streamingUpload(app, TestContent.partEventBody(
                             TestContent.metadataJson("huge.bin"), size, CHUNK))
                     .block(UPLOAD_TIMEOUT);
@@ -80,18 +104,40 @@ class LargeUploadMemoryIT {
 
             assertThat(app.isAlive()).as("the app should not have died").isTrue();
             assertThat(app.outputContains("OutOfMemoryError")).isFalse();
-            // 8192 pooled buffers pass through this upload, so a leak would be fatal long before
-            // this point; paranoid detection turns any that occur into a loud log line.
+            // 8192 pooled buffers pass through this upload. A systematic leak also shows up in the
+            // paranoid test below, which tracks every buffer on a smaller upload.
+            assertThat(app.outputContains("LEAK:")).as("no pooled buffer should leak").isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("a smaller upload runs under paranoid leak detection with no leaks")
+    void smallUploadRunsUnderParanoidLeakDetection() throws IOException {
+        long size = 8L * 1024 * 1024;
+        String expectedDigest = TestContent.sha256Hex(size, CHUNK);
+
+        try (AppProcess app = startApp(PARANOID_JVM_ARGS)) {
+            ResponseEntity<UploadResult> response = streamingUpload(app, TestContent.partEventBody(
+                            TestContent.metadataJson("small.bin"), size, CHUNK))
+                    .block(UPLOAD_TIMEOUT);
+
+            assertThat(response).isNotNull();
+            assertThat(response.getStatusCode().is2xxSuccessful())
+                    .as("an %d byte upload through a %s heap with paranoid leak detection", size, HEAP)
+                    .isTrue();
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().sha256()).isEqualTo(expectedDigest);
+            assertThat(app.isAlive()).as("the app should not have died").isTrue();
             assertThat(app.outputContains("LEAK:")).as("no pooled buffer should leak").isFalse();
         }
     }
 
     @Test
     @DisplayName("the join() bridge dies on the same payload at the same heap")
-    void bridgeCannotSurviveTheSamePayload() {
+    void bridgeCannotSurviveTheSamePayload() throws IOException {
         long size = payloadSize();
 
-        try (AppProcess app = AppProcess.start(HEAP, JVM_ARGS)) {
+        try (AppProcess app = startApp()) {
             ResponseEntity<String> response = client(app).post()
                     .uri("/api/legacy/join")
                     .contentType(MediaType.MULTIPART_FORM_DATA)

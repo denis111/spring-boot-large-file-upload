@@ -19,7 +19,7 @@ import org.springframework.util.unit.DataSize;
  * @param storageRoot            directory uploaded bytes are written to
  * @param maxBytes               largest upload we accept
  * @param maxMetadataBytes       largest {@code metadata} form field we accept
- * @param decoderChunkSize       how much of the body Reactor Netty hands over at a time
+ * @param decoderChunkSize       how much of the body Reactor Netty hands over at a time (positive, max 16MB)
  * @param legacyEndpointsEnabled whether to expose the demonstration anti-pattern endpoints
  */
 @ConfigurationProperties("upload")

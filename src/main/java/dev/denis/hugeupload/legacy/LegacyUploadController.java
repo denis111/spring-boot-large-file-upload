@@ -68,7 +68,7 @@ public class LegacyUploadController {
         long startedAt = System.nanoTime();
         // "A pragmatic bridge from reactive to imperative." It throws
         // IllegalStateException: block()/blockFirst()/blockLast() are blocking,
-        // which is not supported in thread reactor-http-nio-N.
+        // which is not supported in thread webflux-http-nio-N.
         InputStream inputStream = DataBufferUtils.join(fileParts)
                 .map(buffer -> buffer.asInputStream(true)) // releaseOnClose
                 .block();

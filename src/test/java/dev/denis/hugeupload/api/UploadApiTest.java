@@ -1,6 +1,8 @@
 package dev.denis.hugeupload.api;
 
+import dev.denis.hugeupload.support.TempDirs;
 import dev.denis.hugeupload.support.TestContent;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +22,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Comparator;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,8 +60,14 @@ class UploadApiTest {
     }
 
     @AfterEach
-    void clearStorage() throws IOException {
-        deleteChildren(storageRoot);
+    void clearStorage() {
+        TempDirs.deleteRecursively(storageRoot);
+    }
+
+    @AfterAll
+    static void cleanUpTempDirectories() {
+        TempDirs.deleteRecursively(storageRoot);
+        TempDirs.deleteRecursively(partsDirectory);
     }
 
     @Test
@@ -140,6 +147,33 @@ class UploadApiTest {
     }
 
     @Test
+    @DisplayName("rejects oversized plain metadata with the same 413 as the typed form")
+    void rejectsOversizedPlainMetadata() {
+        // 100KB: over our 64KB ceiling, under the framework's 256KB form-field cap.
+        String oversized = "{\"filename\":\"" + "a".repeat(100_000)
+                + "\",\"contentType\":\"application/octet-stream\"}";
+        ResponseEntity<String> response = postExpectingFailure(
+                TestContent.partEventBody(oversized, 1024 * 1024, TestContent.DEFAULT_CHUNK));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(response.getBody()).contains("metadata");
+    }
+
+    @Test
+    @DisplayName("rejects metadata whose JSON is the literal null with a 400")
+    void rejectsNullMetadata() {
+        ResponseEntity<String> plain = postExpectingFailure(
+                TestContent.partEventBody("null", 1024 * 1024, TestContent.DEFAULT_CHUNK));
+        assertThat(plain.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(plain.getBody()).contains("metadata");
+
+        ResponseEntity<String> typed = postExpectingFailure(
+                TestContent.partEventBodyWithTypedMetadata("null", 1024 * 1024, TestContent.DEFAULT_CHUNK));
+        assertThat(typed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(typed.getBody()).contains("metadata");
+    }
+
+    @Test
     @DisplayName("rejects malformed metadata with a 400 that says what to send")
     void rejectsMalformedMetadata() {
         ResponseEntity<String> response = postExpectingFailure(TestContent.partEventBody(
@@ -174,27 +208,13 @@ class UploadApiTest {
     }
 
     private static Stream<Path> listFiles(Path directory) {
+        if (!Files.exists(directory)) {
+            return Stream.empty();
+        }
         try {
             return Files.list(directory).toList().stream();
         } catch (IOException e) {
             throw new IllegalStateException(e);
-        }
-    }
-
-    private static void deleteChildren(Path directory) throws IOException {
-        if (!Files.exists(directory)) {
-            return;
-        }
-        try (Stream<Path> children = Files.walk(directory)) {
-            children.sorted(Comparator.reverseOrder())
-                    .filter(path -> !path.equals(directory))
-                    .forEach(path -> {
-                        try {
-                            Files.deleteIfExists(path);
-                        } catch (IOException e) {
-                            throw new IllegalStateException(e);
-                        }
-                    });
         }
     }
 }

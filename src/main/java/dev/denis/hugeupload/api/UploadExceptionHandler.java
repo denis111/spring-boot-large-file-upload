@@ -29,7 +29,7 @@ public class UploadExceptionHandler {
         return problem(HttpStatus.CONTENT_TOO_LARGE, "Upload too large", ex.getMessage());
     }
 
-    /** Raised by {@code DataBufferUtils.join} when a part we chose to buffer exceeds its bound. */
+    /** Raised when a part we buffer exceeds its bound: a bounded join or the metadata size check. */
     @ExceptionHandler(DataBufferLimitException.class)
     public ResponseEntity<ProblemDetail> onBufferLimit(DataBufferLimitException ex) {
         return problem(HttpStatus.CONTENT_TOO_LARGE, "Part too large", ex.getMessage());

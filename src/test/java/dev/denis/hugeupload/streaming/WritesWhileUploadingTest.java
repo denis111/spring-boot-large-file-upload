@@ -1,7 +1,9 @@
 package dev.denis.hugeupload.streaming;
 
 import dev.denis.hugeupload.api.UploadResult;
+import dev.denis.hugeupload.support.TempDirs;
 import dev.denis.hugeupload.support.TestContent;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,11 @@ class WritesWhileUploadingTest {
     @BeforeEach
     void setUp() {
         client = WebClient.builder().baseUrl("http://localhost:" + port).build();
+    }
+
+    @AfterAll
+    static void cleanUpTempDirectory() {
+        TempDirs.deleteRecursively(storageRoot);
     }
 
     @Test

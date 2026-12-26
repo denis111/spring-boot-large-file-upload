@@ -107,7 +107,7 @@ Two problems. `join()` aggregates *every* buffer into one composite buffer, so m
 
 ```
 java.lang.IllegalStateException: block()/blockFirst()/blockLast() are blocking,
-which is not supported in thread reactor-http-nio-4
+which is not supported in thread webflux-http-nio-4
 ```
 
 That's not a tuning problem. It's a "this code cannot run" problem.

@@ -2,7 +2,9 @@ package dev.denis.hugeupload.legacy;
 
 import dev.denis.hugeupload.api.UploadResult;
 import dev.denis.hugeupload.support.CapturedLogs;
+import dev.denis.hugeupload.support.TempDirs;
 import dev.denis.hugeupload.support.TestContent;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,7 @@ class LegacyEndpointsTest {
     private static final int CHUNK = 64 * 1024;
 
     static Path storageRoot;
+    static Path partsDirectory;
 
     @LocalServerPort
     int port;
@@ -55,12 +58,20 @@ class LegacyEndpointsTest {
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) throws IOException {
         storageRoot = Files.createTempDirectory("huge-upload-legacy");
+        partsDirectory = Files.createTempDirectory("huge-upload-legacy-parts");
         registry.add("upload.storage-root", storageRoot::toString);
+        registry.add("spring.webflux.multipart.file-storage-directory", partsDirectory::toString);
     }
 
     @BeforeEach
     void setUp() {
         client = WebClient.builder().baseUrl("http://localhost:" + port).build();
+    }
+
+    @AfterAll
+    static void cleanUpTempDirectories() {
+        TempDirs.deleteRecursively(storageRoot);
+        TempDirs.deleteRecursively(partsDirectory);
     }
 
     @Test
@@ -87,6 +98,9 @@ class LegacyEndpointsTest {
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
             assertThat(logs.contains("block()/blockFirst()/blockLast() are blocking"))
                     .as("the failure is structural, not a matter of tuning")
+                    .isTrue();
+            assertThat(logs.contains("webflux-http-nio"))
+                    .as("the server event-loop thread is named webflux-http-nio in Boot 4.2")
                     .isTrue();
         }
     }

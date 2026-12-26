@@ -32,6 +32,9 @@ public class UploadMetadataCodec {
         } catch (JacksonException e) {
             throw new InvalidUploadException("Part 'metadata' is not valid JSON: " + e.getMessage(), e);
         }
+        if (metadata == null) {
+            throw new InvalidUploadException("Part 'metadata' must be a JSON object, not null");
+        }
         if (metadata.filename() == null || metadata.filename().isBlank()) {
             throw new InvalidUploadException("Part 'metadata' must contain a non-blank 'filename'");
         }

@@ -45,17 +45,21 @@ public final class AppProcess implements AutoCloseable {
     /**
      * Starts the application jar with the given heap.
      *
-     * @param heap e.g. {@code "256m"}
+     * @param heap    e.g. {@code "256m"}
+     * @param jvmArgs options for the JVM, placed before {@code -jar}
+     * @param appArgs application arguments, placed after {@code -jar}
      */
-    public static AppProcess start(String heap, List<String> extraArgs) {
+    public static AppProcess start(String heap, List<String> jvmArgs, List<String> appArgs) {
         Path jar = applicationJar();
         List<String> command = new ArrayList<>(List.of(
                 javaExecutable().toString(),
                 "-Xmx" + heap,
-                "-XX:+ExitOnOutOfMemoryError",
-                "-jar", jar.toString(),
-                "--server.port=0"));
-        command.addAll(extraArgs);
+                "-XX:+ExitOnOutOfMemoryError"));
+        command.addAll(jvmArgs);
+        command.add("-jar");
+        command.add(jar.toString());
+        command.add("--server.port=0");
+        command.addAll(appArgs);
         try {
             AppProcess app = new AppProcess(new ProcessBuilder(command)
                     .redirectErrorStream(true)
@@ -65,6 +69,12 @@ public final class AppProcess implements AutoCloseable {
                 app.close();
                 throw new IllegalStateException("Application did not start within " + STARTUP_TIMEOUT
                         + ". Output so far:\n" + captured);
+            }
+            if (app.port.get() < 0 || !app.process.isAlive()) {
+                String captured = app.output();
+                app.close();
+                throw new IllegalStateException(
+                        "Application exited before it was ready. Output:\n" + captured);
             }
             return app;
         } catch (IOException e) {

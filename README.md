@@ -8,7 +8,7 @@ arrive*, plus a set of deliberately-broken endpoints that reproduce the ways thi
 Every claim in the article is checked by a test in this repository.
 
 ```
-./mvnw verify                        # build + 15 fast tests
+./mvnw verify                        # build + 20 fast tests
 ./mvnw verify -DskipITs=false        # + the proof: 512MB through a 256MB heap
 ```
 
@@ -86,8 +86,11 @@ payload generated on the fly (no giant temp file anywhere), and checks the resul
 | `POST /api/upload` (`Flux<PartEvent>`) | 512MB | **201**, digest matches, heap never comes close |
 | `POST /api/legacy/join` (`join()` bridge) | 512MB | **OutOfMemoryError**, process exits |
 
-Both tests upload the same bytes with the same heap; only the endpoint changes. The test also asserts
-that no Netty buffer leak is reported while running with `-Dio.netty.leakDetection.level=paranoid`.
+Both tests upload the same bytes with the same heap; only the endpoint changes. The child JVM runs
+with `-XX:MaxDirectMemorySize=256m` and `-Dio.netty.leakDetection.level=advanced` (10% sampling); a
+third, 8MB upload runs with `paranoid` because full per-buffer tracking is roughly 100× slower and
+would turn the 512MB proof into a half-hour test. All three assert that no Netty buffer leak is
+reported.
 
 There is a second, sharper test in `WritesWhileUploadingTest`: the client sends **one** chunk and then
 refuses to send the rest until it observes bytes on disk on the server side. A buffering server cannot
@@ -171,7 +174,7 @@ curl -F 'metadata={"filename":"a.bin"};type=application/json' -F 'file=@a.bin' \
 | Endpoint | What it demonstrates | Pinned by |
 |---|---|---|
 | `/api/legacy/request-part-flux` | The article's v1 signature. Joins the part into one buffer capped at 256KB → **413** for a 1MB file | `LegacyEndpointsTest` |
-| `/api/legacy/block` | The v1 snippet with `.block()`. For a file under the 256KB aggregation cap it reaches the block and fails with **500**: *"block()/blockFirst()/blockLast() are blocking, which is not supported in thread reactor-http-nio-N"*. Above the cap you never get that far — the 413 arrives first, which is its own kind of damning | `LegacyEndpointsTest` |
+| `/api/legacy/block` | The v1 snippet with `.block()`. For a file under the 256KB aggregation cap it reaches the block and fails with **500**: *"block()/blockFirst()/blockLast() are blocking, which is not supported in thread webflux-http-nio-N"*. Above the cap you never get that far — the 413 arrives first, which is its own kind of damning | `LegacyEndpointsTest` |
 | `/api/legacy/join` | The bridge with the illegal blocking removed. **Works** — right up until the file exceeds the heap, which is exactly why it is a trap | `LegacyEndpointsTest`, `LargeUploadMemoryIT` |
 | `/api/legacy/join` without a metadata content type | **415**, not 400: binding `@RequestPart` to a type needs the part's content type | `LegacyEndpointsTest` |
 
@@ -219,7 +222,7 @@ logged — it never touches a path.
 
 ## Requirements
 
-JDK 25+ (tested on Temurin 25). No Maven install required; the wrapper fetches Maven 3.10.0, verified
+JDK 25+ (tested on Temurin 25). No Maven install required; the wrapper fetches Maven 3.10.3, verified
 against a pinned SHA-256.
 
 ## What's next

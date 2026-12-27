@@ -21,7 +21,7 @@ This is Part 1 of a short series on building a production-grade upload pipeline 
 - Why `@RequestPart` in WebFlux does *exactly the same thing*, including the version everyone copies
 - The one WebFlux API that genuinely streams, and what it takes to use it correctly
 
-**Part 2** picks up from here: storing that stream to S3, detecting file type from a handful of bytes instead of the whole file, and running antivirus scanning safely at scale — including a failure mode worth knowing about before you put an upload endpoint in front of the public internet (a harmless-looking file that takes the whole server down with it). It also does all of this a second time on the servlet stack, for the many teams who can't move to WebFlux — so if you're on Spring MVC, stay with me.
+**Part 2** covers the servlet stack: the same guarantees without WebFlux, for the many teams who can't move off Spring MVC — so if you're on Spring MVC, stay with me. **Part 3** then picks up the stream and puts a pipeline behind it: storing to S3, detecting file type from a handful of bytes instead of the whole file, and running antivirus scanning safely at scale — including a failure mode worth knowing about before you put an upload endpoint in front of the public internet (a harmless-looking file that takes the whole server down with it).
 
 ---
 

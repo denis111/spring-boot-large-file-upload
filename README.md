@@ -1,14 +1,15 @@
-# Streaming large file uploads — Part 1 companion project
+# Streaming large file uploads — companion project
 
-Companion code for the article **[Streaming Large File Uploads in Java Without Killing Your Server —
-Part 1](https://denis111.hashnode.dev/streaming-large-file-uploads)**.
+Companion code for the series **[Streaming Large File Uploads in Java Without Killing Your Server](https://denis111.hashnode.dev/streaming-large-file-uploads)**.
 
-It is one Spring Boot WebFlux application that accepts an upload and writes it to disk *as the bytes
-arrive*, plus a set of deliberately-broken endpoints that reproduce the ways this normally goes wrong.
-Every claim in the article is checked by a test in this repository.
+- **Part 1 (`webflux/`, published)** — one Spring Boot WebFlux application that accepts an upload and
+  writes it to disk *as the bytes arrive*, plus deliberately-broken endpoints that reproduce the ways
+  this normally goes wrong. Every claim in the article is checked by a test.
+- **Part 2 (servlet stack, next)** — the same guarantees without WebFlux, for applications that cannot
+  move off blocking JPA/JDBC. It will live in `servlet/` alongside the Part 1 module.
 
 ```
-./mvnw verify                        # build + 20 fast tests
+./mvnw verify                        # build all modules + fast tests
 ./mvnw verify -DskipITs=false        # + the proof: 512MB through a 256MB heap
 ```
 
@@ -45,7 +46,7 @@ This project implements the fourth row, and keeps the other three as runnable co
 Requires a JDK (built and tested on JDK 25). Maven is not needed — the wrapper downloads it.
 
 ```bash
-./mvnw spring-boot:run                 # Windows: mvnw.cmd spring-boot:run
+./mvnw -pl webflux spring-boot:run     # Windows: mvnw.cmd -pl webflux spring-boot:run
 ```
 
 Then open <http://localhost:8080> for a small upload page with a progress bar, or use curl.
@@ -208,7 +209,7 @@ Two things found by measuring rather than assuming, both of which are now reflec
 ## Layout
 
 ```
-src/main/java/dev/denis/hugeupload/
+webflux/src/main/java/dev/denis/hugeupload/
 ├── api/          UploadController (@RequestBody Flux<PartEvent>), problem-detail error mapping, DTOs
 ├── service/      PartEventUploadService (per-part demux), UploadMetadataCodec
 ├── storage/      StorageBackend + FileSystemStorageBackend (the streaming write path)
@@ -216,6 +217,9 @@ src/main/java/dev/denis/hugeupload/
 ├── config/       UploadProperties, NettyDecoderConfig
 └── util/         Filenames (client filenames are input, never paths)
 ```
+
+The repository is a Maven multi-module build: the root `pom.xml` is the parent/aggregator, `webflux/`
+is the Part 1 module, and the servlet-stack counterpart will be added as `servlet/`.
 
 Storage keys are server-generated UUIDs. A client-supplied filename is only ever echoed back or
 logged — it never touches a path.
@@ -227,9 +231,11 @@ against a pinned SHA-256.
 
 ## What's next
 
-Part 2 takes the same stream and puts a pipeline behind it: S3 multipart upload, file-type detection
-from the first few hundred bytes instead of the whole file, and antivirus scanning that a huge file
-cannot choke — plus the fan-out that keeps all of it on a single read of the request.
+**Part 2 (free): the servlet stack.** The same guarantees without WebFlux — `request.getInputStream()`,
+keeping the multipart resolver away from the upload, bounded buffers, your own size ceiling, cleanup
+when a client disappears, and the thread-pool/backlog policy that stops a fast client from exhausting
+a slow disk. It will live in the `servlet/` module.
 
-The servlet-stack counterpart — the same guarantees without WebFlux, for applications that cannot move
-off blocking JPA/JDBC — is covered in the paid follow-up, alongside the Quarkus implementation.
+**Part 3 (paid): the pipeline those uploads feed into.** S3 multipart upload, file-type detection from
+the first few hundred bytes instead of the whole file, bounded ClamAV scanning, the fan-out that keeps
+every stage on a single read of the request, plus the Quarkus implementation.

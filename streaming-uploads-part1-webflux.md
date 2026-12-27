@@ -39,7 +39,7 @@ Be precise about which of the two you get, because they fail differently:
 - **`file-size-threshold: 0` (the Tomcat default)** spools the whole body to a temp file. Ten concurrent 2GB uploads is 20GB of temp disk you didn't plan for, and nothing reaches your storage until the last byte lands.
 - **A threshold above the file size** keeps it in the heap instead. That's the version that kills the JVM — and every other in-flight request with it.
 
-One honest caveat before we move on: the container *can* reject early on its own limits — Tomcat enforces `max-file-size` during parsing. What you lose is not all rejection, it's *your* rejection: no quota check, no content-type policy, no persistence until the last byte has been spooled. Part 2 is about those checks, done cheaply.
+One honest caveat before we move on: the container *can* reject early on its own limits — Tomcat enforces `max-file-size` during parsing. What you lose is not all rejection, it's *your* rejection: no quota check, no content-type policy, no persistence until the last byte has been spooled. Part 3 is about those checks, done cheaply.
 
 ---
 
@@ -49,14 +49,14 @@ Before diving into WebFlux specifics, here's the shape of the full pipeline we'r
 
 ```
 1. Accept the upload as a stream — never buffer the whole thing (this post)
-2. Peek at the first ~500 bytes to check the file type, then rewind (Part 2)
+2. Peek at the first ~500 bytes to check the file type, then rewind (Part 3)
 3. If the type is rejected, bail out immediately — no storage, no AV work wasted
 4. If accepted, fan out the single stream to:
      - storage backend (S3 or disk) — unbounded, we must persist the whole file
      - antivirus scan — bounded, capped at a sane max so a huge file can't choke it
 ```
 
-The common thread through every step: read the incoming bytes from the network **exactly once**, and never require the whole file to be sitting in memory or on disk before you can act on it. Everything in this post is about step 1 — getting a real stream out of the incoming request in the first place. That's the foundation Part 2 builds storage and analysis on top of.
+The common thread through every step: read the incoming bytes from the network **exactly once**, and never require the whole file to be sitting in memory or on disk before you can act on it. Everything in this post is about step 1 — getting a real stream out of the incoming request in the first place. That's the foundation Part 3 builds storage and analysis on top of.
 
 ---
 

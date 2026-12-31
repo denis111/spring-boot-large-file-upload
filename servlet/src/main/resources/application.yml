@@ -1,0 +1,73 @@
+server:
+  port: 8080
+  tomcat:
+    # One blocking upload parks one worker thread for its entire transfer: read from the client
+    # and write to storage. 200 is Tomcat's default and far more than an upload endpoint needs; 32
+    # keeps the JVM's thread count bounded. upload.max-concurrent-uploads (below) is the tighter
+    # application-level gate.
+    #
+    # When all workers are busy, Tomcat's NIO connector keeps accepting connections up to
+    # max-connections and queues their requests in the executor. That queue is unbounded by
+    # default; max-queue-capacity: 64 bounds it, and tasks beyond it are rejected instead of
+    # accumulating in memory. accept-count bounds the OS listen backlog only once max-connections
+    # itself is reached.
+    threads:
+      max: 32
+      min-spare: 8
+      max-queue-capacity: 64
+    accept-count: 32
+    max-connections: 1024
+    # When an upload is rejected mid-stream we answer without reading the rest of the body. Tomcat
+    # swallows up to this much of the remainder so the error response can still be delivered;
+    # anything larger gets the connection closed instead.
+    max-swallow-size: 2MB
+
+spring:
+  application:
+    name: huge-upload-servlet
+  servlet:
+    multipart:
+      # These settings only apply to the legacy Spring MVC endpoints under /api/legacy/**. The
+      # streaming endpoint is served by its own servlet before DispatcherServlet, so the multipart
+      # resolver (and these limits) never touch it. max-file-size is Boot's untouched default of
+      # 1MB; raising it would not raise the streaming endpoint's limit, only buy more spooling.
+      enabled: true
+      max-file-size: 1MB
+      max-request-size: 10MB
+      # 0 means every part is spooled to disk immediately (the default; a positive threshold holds
+      # that much of each part on the heap first).
+      file-size-threshold: 0
+
+upload:
+  # Where uploaded bytes are written. A *.part file appears here while a transfer is in flight and
+  # is renamed into place only once it completes.
+  storage-root: ${java.io.tmpdir}/huge-upload/servlet-storage
+  # Our own ceiling for the file part; enforced mid-stream, before the whole file has been
+  # received. These are the limits that apply to POST /api/upload -- spring.servlet.multipart.*
+  # does not. The whole request body (preamble, part headers, metadata and file) is additionally
+  # capped at max-bytes + max-metadata-bytes + 64KB.
+  max-bytes: 5GB
+  # The metadata part is expected to be tiny and is bounded accordingly.
+  max-metadata-bytes: 64KB
+  # Maximum number of multipart parts in a request; only metadata and file are accepted.
+  max-parts: 8
+  # Size of the fixed buffer used to read the request and write to disk. Memory per in-flight
+  # upload is one read buffer in the parser plus one in the storage backend, so ~2x this value.
+  read-buffer-size: 64KB
+  # Each in-flight upload holds one Tomcat worker thread. Beyond this many, new uploads are
+  # rejected immediately with 503 and Retry-After instead of queueing behind slow transfers.
+  max-concurrent-uploads: 8
+  # Wall-clock deadline for a whole upload, checked between reads. Bounds a client that trickles
+  # bytes slowly enough to keep every individual read alive.
+  max-duration: 2h
+  # Tomcat read timeout while a request body is being uploaded: how long a read may receive no
+  # bytes at all before the transfer is aborted. Bounds a client that simply stops sending.
+  read-stall-timeout: 30s
+  # Demonstrates what @RequestParam MultipartFile and request.getInputStream() do with the
+  # multipart resolver enabled. Set to false to remove /api/legacy/** entirely. Never enable these
+  # in a real deployment.
+  legacy-endpoints-enabled: true
+
+logging:
+  level:
+    dev.denis.hugeupload: INFO

@@ -1,8 +1,9 @@
 # The `MultipartFile` trap, as a runnable snippet
 
-This is the "before" picture from Part 1. It is deliberately **not** a module in this build: it is a
-Spring MVC application, and the point of Part 1 is the WebFlux path. Paste this into a scratch
-project if you want to watch it fail — the reproduction steps are below.
+This is the "before" picture from Part 1. The snippet is a standalone Spring MVC application rather
+than a module in this build; the `servlet/` module's `/api/legacy/multipart-file` endpoint reproduces
+the same trap in the companion repo. Paste it into a scratch project if you want to watch it fail —
+the reproduction steps are below.
 
 ## The code every tutorial shows
 
@@ -76,11 +77,15 @@ ls -l "$TMPDIR"        # the whole file is there before your handler logs anythi
 - **The container can reject early on its own limits.** Tomcat enforces `max-file-size` during parsing,
   so an oversized upload is refused before it lands. What you lose is not all rejection — it is *your*
   rejection: no quota check, no content-type policy, no persistence until the last byte has been
-  spooled. Part 2 is about exactly those checks, done cheaply and early.
-- **The servlet stack can stream.** `request.getInputStream()` is a real stream, and a servlet
-  application can persist bytes as they arrive without WebFlux. It is a different shape of solution
-  (bounded buffers, its own reject-and-clean-up logic, its own backpressure story) and it is covered in
-  the paid follow-up, because plenty of teams cannot move to WebFlux and still need this to work.
+  spooled. Part 3 is about those checks, done cheaply and early.
+- **The servlet stack can stream.** The free Part 2 does the same thing without WebFlux: the upload
+  path is routed to a dedicated servlet that reads `request.getInputStream()` directly (or Spring's
+  multipart resolver is disabled when the app has no other multipart endpoints, because inside a
+  Spring MVC multipart handler the body has already been parsed and consumed — see
+  `/api/legacy/input-stream`). Part 2 handles the rest: incremental multipart parsing, bounded
+  buffers, its own size ceiling and reject/clean-up logic, and an explicit thread-pool policy in
+  place of reactive backpressure. Plenty of teams cannot move to WebFlux and still need this to
+  work.
 
 The WebFlux equivalent of that "already whole by the time you see it" behaviour is `@RequestPart` —
 including `FilePart`, which is a temp-file-backed part. See the README for what it does and the

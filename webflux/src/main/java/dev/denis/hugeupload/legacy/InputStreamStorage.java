@@ -16,7 +16,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * A blocking, {@link InputStream}-flavoured storage backend — the shape Part 2 needs for the AWS SDK's
+ * A blocking, {@link InputStream}-flavoured storage backend — the shape Part 3 needs for the AWS SDK's
  * multipart upload.
  *
  * <p>It lives in this package because it is only used by the demonstration endpoints. The streaming

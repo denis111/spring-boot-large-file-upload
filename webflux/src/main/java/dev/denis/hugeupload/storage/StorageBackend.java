@@ -11,7 +11,7 @@ import reactor.core.publisher.Mono;
  * {@link Flux} of {@link DataBuffer} and written as they arrive. Nothing in this interface requires
  * the whole object in memory, which is what makes a 10GB upload and a 10MB upload cost the same heap.
  *
- * <p>This is also the seam Part 2 plugs into: an S3 backend implements this interface with
+ * <p>This is also the seam Part 3 plugs into: an S3 backend implements this interface with
  * {@code AsyncRequestBody.fromPublisher(...)} and the rest of the application is unchanged.
  */
 public interface StorageBackend {

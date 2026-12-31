@@ -5,11 +5,12 @@ Companion code for the series **[Streaming Large File Uploads in Java Without Ki
 - **Part 1 (`webflux/`, published)** — one Spring Boot WebFlux application that accepts an upload and
   writes it to disk *as the bytes arrive*, plus deliberately-broken endpoints that reproduce the ways
   this normally goes wrong. Every claim in the article is checked by a test.
-- **Part 2 (`servlet/`, draft article in [`streaming-uploads-part2-servlet.md`](streaming-uploads-part2-servlet.md))** —
-  the same guarantees on the servlet stack, for applications that cannot move off blocking
-  JPA/JDBC: a dedicated servlet around `request.getInputStream()`, an incremental multipart parser,
-  bounded buffers, your own size ceiling, disconnect cleanup, and the thread-pool/backlog policy
-  that replaces reactive backpressure. Every claim is pinned by a test here too.
+- **Part 2 (`servlet/`, published)** — [Streaming Large File Uploads on the Servlet
+  Stack](https://denis111.hashnode.dev/streaming-large-file-uploads-on-the-servlet-stack): the same
+  guarantees on the servlet stack, for applications that cannot move off blocking JPA/JDBC — a
+  dedicated servlet around `request.getInputStream()`, an incremental multipart parser, bounded
+  buffers, your own size ceiling, disconnect cleanup, and the thread-pool/backlog policy that
+  replaces reactive backpressure. Every claim is pinned by a test here too.
 
 ```
 ./mvnw verify                        # build all modules + fast tests
@@ -418,8 +419,9 @@ against a pinned SHA-256.
 **Part 2 (free): the servlet stack — in `servlet/`.** The same guarantees without WebFlux —
 `request.getInputStream()`, keeping the multipart resolver away from the upload, bounded buffers,
 your own size ceiling, cleanup when a client disappears, and the thread-pool/backlog policy that
-stops a fast client from exhausting a slow disk. The draft article is in
-[`streaming-uploads-part2-servlet.md`](streaming-uploads-part2-servlet.md).
+stops a fast client from exhausting a slow disk. Read it on
+[Hashnode](https://denis111.hashnode.dev/streaming-large-file-uploads-on-the-servlet-stack), or in
+the repository at [`streaming-uploads-part2-servlet.md`](streaming-uploads-part2-servlet.md).
 
 **Part 3 (paid): the pipeline those uploads feed into.** S3 multipart upload, file-type detection from
 the first few hundred bytes instead of the whole file, bounded ClamAV scanning, the fan-out that keeps

@@ -7,7 +7,7 @@
 
 ## Introduction
 
-Part 1 ended with a promise: you don't have to move to WebFlux to stop buffering uploads.
+[Part 1](https://denis111.hashnode.dev/streaming-large-file-uploads) ended with a promise: you don't have to move to WebFlux to stop buffering uploads.
 
 That matters because most Spring applications are not reactive. They are Spring MVC and Tomcat, with JPA repositories, JDBC templates and a dozen libraries that were never written for `Flux` and `Mono`. Rewriting an upload endpoint in WebFlux buys you a reactive island in a blocking application, and a great deal of pain at the boundary — a slower, riskier change than the upload endpoint itself. Most teams can't make that move, and shouldn't have to.
 
@@ -489,4 +489,4 @@ The full source code for both parts, including the tests that pin every claim in
 
 ---
 
-*Found this useful? Part 1 covers the WebFlux side (`Flux<PartEvent>`), and the paid Part 3 picks up the stream with S3 multipart upload, tika-server, bounded antivirus scanning and the Quarkus implementation.*
+*Found this useful? [Part 1](https://denis111.hashnode.dev/streaming-large-file-uploads) covers the WebFlux side (`Flux<PartEvent>`), and the paid Part 3 picks up the stream with S3 multipart upload, tika-server, bounded antivirus scanning and the Quarkus implementation.*
